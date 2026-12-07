@@ -1,5 +1,9 @@
+import { GoogleReconnectError } from "./google";
+
 export const errorResponse = (err: unknown, status = 500) =>
-  Response.json({ error: err instanceof Error ? err.message : String(err) }, { status });
+  err instanceof GoogleReconnectError
+    ? Response.json({ error: err.message, reconnect: err.reconnect }, { status: 503 })
+    : Response.json({ error: err instanceof Error ? err.message : String(err) }, { status });
 
 export function validTimeZone(tz: unknown): string {
   if (typeof tz === "string") {

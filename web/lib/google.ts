@@ -14,6 +14,11 @@ export function oauthClient() {
   return { id, secret };
 }
 
+/** Google rejected the stored refresh token: Nick has to reconnect at /api/google/connect. */
+export class GoogleReconnectError extends Error {
+  readonly reconnect = "/api/google/connect";
+}
+
 async function accessToken(): Promise<string> {
   if (cached && cached.expires > Date.now() + 60_000) return cached.token;
   const refresh = process.env.GOOGLE_REFRESH_TOKEN;
@@ -28,7 +33,24 @@ async function accessToken(): Promise<string> {
       grant_type: "refresh_token",
     }),
   });
-  if (!res.ok) throw new Error(`Google token refresh failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    cached = null;
+    const body = await res.text();
+    const code = (() => {
+      try {
+        return (JSON.parse(body) as { error?: string }).error;
+      } catch {
+        return undefined;
+      }
+    })();
+    // invalid_grant: the refresh token expired or was revoked. While the OAuth consent screen is in
+    // "Testing", Google expires refresh tokens after 7 days, so this is expected until it is published.
+    if (code === "invalid_grant")
+      throw new GoogleReconnectError("Google Calendar access expired. Reconnect Google to keep going.");
+    if (code === "invalid_client" || code === "unauthorized_client")
+      throw new Error("Google rejected the OAuth client. Check the google-client-id and google-client-secret secrets.");
+    throw new Error(`Google token refresh failed: ${res.status} ${body}`);
+  }
   const json = (await res.json()) as { access_token: string; expires_in: number };
   cached = { token: json.access_token, expires: Date.now() + json.expires_in * 1000 };
   return cached.token;
