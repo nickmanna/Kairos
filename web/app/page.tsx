@@ -31,7 +31,7 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; error?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; error?: boolean; reconnect?: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
   const load = useCallback(async () => {
@@ -41,7 +41,7 @@ export default function Home() {
     const res = await fetch(`/api/tasks?from=${from.toISOString()}&to=${to.toISOString()}`, { cache: "no-store" });
     if (res.status === 401) return void (location.href = "/login");
     const json = await res.json();
-    if (!res.ok) return setToast({ msg: json.error, error: true });
+    if (!res.ok) return setToast({ msg: json.error, error: true, reconnect: json.reconnect });
     setTasks(json.tasks);
   }, []);
 
@@ -65,7 +65,7 @@ export default function Home() {
     try {
       const res = await fetch("/api/tasks", { method: "POST", body: JSON.stringify({ text: note, timeZone: tz() }) });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
+      if (!res.ok) return setToast({ msg: json.error, error: true, reconnect: json.reconnect });
       const p = json.task;
       setText("");
       setToast({ msg: `Added “${p.title}” · ${dayLabel(p.date)}${p.startTime ? ` at ${p.startTime}` : ""}` });
@@ -141,7 +141,14 @@ export default function Home() {
       </main>
 
       <div className="composer">
-        <div className={`toast${toast?.error ? " error" : ""}`}>{toast?.msg}</div>
+        <div className={`toast${toast?.error ? " error" : ""}`}>{toast?.msg}
+          {toast?.reconnect && (
+            <>
+              {" "}
+              <a href={toast.reconnect}>Reconnect Google</a>
+            </>
+          )}
+        </div>
         <form className="glass" onSubmit={add}>
           <textarea
             ref={input}
